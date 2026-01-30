@@ -74,7 +74,12 @@ iPhoneで撮った画像のサイズ調整を行う
 labelmeでインスタンスセグメンテーション用に以下でlabel付け  
 https://github.com/wkentaro/labelme?
 
-open dir -> create polygonsでラベルを付けていく  
+```
+labelme ラベル付したい画像のあるディレクトリ
+```
+もしくは、`labelme`起動後open dir
+
+create polygonsでラベルを付けていく  
 
 labelmeは`./train_images/`へclone  
 https://github.com/wkentaro/labelme.git
