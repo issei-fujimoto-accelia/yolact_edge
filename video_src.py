@@ -37,6 +37,10 @@ class RealSense(VideoSrc):
         self.width = width
         self.height = height
 
+
+        print("width: ", width)
+        print("height: ", height)
+        print("fps: ", fps)
         # カラーストリームを設定
         self.config.enable_stream(rs.stream.color, width, height, rs.format.bgr8, fps)
 
@@ -46,11 +50,48 @@ class RealSense(VideoSrc):
         self.config.enable_stream(rs.stream.depth, 640, 480, rs.format.z16, fps)
         self.fps = fps
 
+        ## preset
+        PRESET = "High Density"
+        PRESET = "High Accuracy"
+        pipeline_wrapper = rs.pipeline_wrapper(self.pipeline)
+        pipeline_profile = self.config.resolve(pipeline_wrapper)
+        depth_sensor = pipeline_profile.get_device().first_depth_sensor()
+        preset_range = depth_sensor.get_option_range(rs.option.visual_preset)
+        for i in range(int(preset_range.max)):
+            visulpreset = depth_sensor.get_option_value_description(rs.option.visual_preset,i)
+            # print('%02d: %s' %(i,visulpreset))
+            if visulpreset == PRESET:
+                depth_sensor.set_option(rs.option.visual_preset, i)
+                print(f"set {PRESET}")
+
+        color_sensor = pipeline_profile.get_device().query_sensors()[1]
+        exposure = 90.00 ## default 144
+        color_sensor.set_option(rs.option.enable_auto_exposure, False)
+        color_sensor.set_option(rs.option.exposure, exposure)
+        print(f"set expoure: {exposure}")
+
+        gain = 64 ## default 64
+        gain = 32 ## default 64
+        color_sensor.set_option(rs.option.gain, gain)
+        print(f"set gain: {gain}")
+
+        # sharpness = 100.00 ## default 50
+        sharpness = 50.00 ## default 50
+        color_sensor.set_option(rs.option.sharpness, sharpness)
+        print(f"set sharpness: {sharpness}")
+
+        color_sensor.set_option(rs.option.enable_auto_white_balance, False)
+        color_sensor.set_option(rs.option.white_balance, 4600)
+
+        align_to = rs.stream.color
+        self.align = rs.align(align_to)
+
     def start(self):
         self.pipeline.start(self.config)
 
     def _get_frames(self):
         frames = self.pipeline.wait_for_frames()
+        frames = self.align.process(frames)
         color_frame = frames.get_color_frame()
         depth_frame = frames.get_depth_frame()
         if not color_frame or not depth_frame:
@@ -216,3 +257,16 @@ class CV2VideoWithMiDas(CV2Video):
         out = 255 * (depth - depth_min) / (depth_max - depth_min)
         out = out.astype(np.uint8)
         return out
+
+def main():
+    vid = RealSense(1280, 720)
+    vid.start()
+    while True:
+        [depth, color] = vid.read()
+        cv2.imshow('RealSense', color)
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+
+
+if __name__ == "__main__":
+    main()
