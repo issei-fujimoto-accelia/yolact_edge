@@ -76,19 +76,19 @@ class CameraApp:
 
 
     def set_frame(self, frame):
+        # キューが満杯なら古いフレームを削除して新フレームの投入を優先
         try:
-            # キューが満杯の場合はタイムアウト後、古いフレームを削除して新しいフレームを追加
-            self.preview_frame.put(frame, timeout=0.01)
+            self.preview_frame.get_nowait()
         except Exception:
-            # キューが満杯の場合は古いフレームを1つ取り出す
-            try:
-                self.preview_frame.get_nowait()
-            except Exception:
-                pass
-            try:
-                self.preview_frame.put(frame, timeout=0.01)
-            except Exception:
-                pass
+            # キューが空の場合は何もしない
+            pass
+        
+        # 新しいフレームを追加（無限待機は避けるためタイムアウト設定）
+        try:
+            self.preview_frame.put(frame, timeout=0.1)
+        except Exception:
+            # フレーム投入失敗は許容（フレームロス）
+            pass
 
     def init_base_frame(self):
         self.header = tk.Frame(self.root, height=0)
