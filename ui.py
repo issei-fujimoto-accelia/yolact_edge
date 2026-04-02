@@ -298,13 +298,13 @@ class RunAppPage():
                     self.camera_label.config(image=image_tk)
                     self.camera_label.image = image_tk
                 except Exception as e:
-                    print(f"Error processing frame: {e}")
+                    print(f"Error processing frame in RunAppPage: {e}")
         except Exception as e:
-            print(f"Error in update_frame: {e}")
+            print(f"Error in update_frame (RunAppPage): {e}")
             
         # 50msごとにフレームを更新（レスポンス向上）
-        if self.update_id is not None:
-            self.update_id = self.camera_label.after(50, self.update_frame)
+        # 常に after() をスケジュール（初回呼び出しでも必ず実行）
+        self.update_id = self.camera_label.after(50, self.update_frame)
 
     def destroy(self):
         if self.update_id is not None:
@@ -435,13 +435,13 @@ class ColorSettingPage():
                     self.camera_label.config(image=image_tk)
                     self.camera_label.image = image_tk
                 except Exception as e:
-                    print(f"Error processing frame: {e}")
+                    print(f"Error processing frame in ColorSettingPage: {e}")
         except Exception as e:
-            print(f"Error in update_frame: {e}")
+            print(f"Error in update_frame (ColorSettingPage): {e}")
             
         # 50msごとにフレームを更新（レスポンス向上）
-        if self.update_id is not None:
-            self.update_id = self.camera_label.after(50, self.update_frame)
+        # 常に after() をスケジュール（初回呼び出しでも必ず実行）
+        self.update_id = self.camera_label.after(50, self.update_frame)
 
     def update_display(self, event):
         # 数値入力ボックスから数値を取得し、次のラベルに表示
@@ -605,13 +605,13 @@ class PointSettingPage():
                     self.camera_label.config(image=image_tk)
                     self.camera_label.image = image_tk
                 except Exception as e:
-                    print(f"Error processing frame: {e}")
+                    print(f"Error processing frame in PointSettingPage: {e}")
         except Exception as e:
-            print(f"Error in update_frame: {e}")
+            print(f"Error in update_frame (PointSettingPage): {e}")
             
         # 50msごとにフレームを更新（レスポンス向上）
-        if self.update_id is not None:
-            self.update_id = self.camera_label.after(50, self.update_frame)
+        # 常に after() をスケジュール（初回呼び出しでも必ず実行）
+        self.update_id = self.camera_label.after(50, self.update_frame)
 
     def clear_points(self):
         # クリックしたポイントをリセット
