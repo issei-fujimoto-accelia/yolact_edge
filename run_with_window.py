@@ -42,21 +42,43 @@ def main():
     event = multiprocessing.Event()
     # multiprocessing.set_start_method("spawn", force=True)
     process = multiprocessing.Process(target=run, args=(args, app.set_frame, event, app.sizeArray, app.colorArray, app.pointArray,))
+    process.daemon = True  # デーモンプロセス化
     process.start()
 
     def close():
-        process.terminate()
-        app.stop()
+        try:
+            process.terminate()
+        except Exception:
+            pass
+        try:
+            app.stop()
+        except Exception:
+            pass
 
     ## windowのclose buttonのcallback
     root.protocol("WM_DELETE_WINDOW", close)
+    
     def has_exception():
-        if event.is_set():
+        # イベントが設定されている場合、またはプロセスが終了している場合はクローズ
+        if event.is_set() or not process.is_alive():
             close()
+        else:
+            # 200msごとにチェック（UI応答性向上）
+            root.after(200, has_exception)
+    
     root.after(1000, has_exception)
 
     root.mainloop()
-    process.join()
+    
+    # メインループ終了時もプロセスをクリーンアップ
+    try:
+        process.terminate()
+        process.join(timeout=2)
+        if process.is_alive():
+            process.kill()
+    except Exception:
+        pass
+    
     
 if __name__ == '__main__':
     main()

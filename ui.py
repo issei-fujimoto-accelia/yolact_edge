@@ -63,7 +63,9 @@ class CameraApp:
 
         self.current_page = "run_app"
         self.init_base_frame()
-        self.preview_frame = multiprocessing.Queue()
+        # maxsize=2: 最新フレーム+1つ前のフレームのみ保持してメモリリーク防止
+        # 処理速度が追いつかない場合は古いフレームが自動削除される
+        self.preview_frame = multiprocessing.Queue(maxsize=2)
         # self.capture = cv2.VideoCapture(0)
         self.run_app_page = RunAppPage(self.left_frame, self.right_frame, self.preview_frame, self.root)
         # self.color_setting_page = ColorSettingPage(self.left_frame, self.right_frame, cap, root, self.set_colors, self.set_sizes)
@@ -74,7 +76,19 @@ class CameraApp:
 
 
     def set_frame(self, frame):
-        self.preview_frame.put(frame)
+        try:
+            # キューが満杯の場合はタイムアウト後、古いフレームを削除して新しいフレームを追加
+            self.preview_frame.put(frame, timeout=0.01)
+        except Exception:
+            # キューが満杯の場合は古いフレームを1つ取り出す
+            try:
+                self.preview_frame.get_nowait()
+            except Exception:
+                pass
+            try:
+                self.preview_frame.put(frame, timeout=0.01)
+            except Exception:
+                pass
 
     def init_base_frame(self):
         self.header = tk.Frame(self.root, height=0)
@@ -259,28 +273,46 @@ class RunAppPage():
         pass
 
     def update_frame(self):
-        while not self.preview_frame.empty():
-            frame = self.preview_frame.get()
-            # OpenCVのBGRをRGBに変換
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            _width = int(self.root.winfo_width()/2)
-            height = int(_width * 9 / 16)
+        try:
+            latest_frame = None
+            # キューから最新フレームのみ取得（古いフレームは破棄）
+            while not self.preview_frame.empty():
+                try:
+                    latest_frame = self.preview_frame.get_nowait()
+                except Exception:
+                    break
             
-            frame = cv2.resize(frame,(_width, height))
+            if latest_frame is not None:
+                try:
+                    # OpenCVのBGRをRGBに変換
+                    frame = cv2.cvtColor(latest_frame, cv2.COLOR_BGR2RGB)
+                    _width = int(self.root.winfo_width()/2)
+                    height = int(_width * 9 / 16)
+                    
+                    frame = cv2.resize(frame, (_width, height))
 
-            image = Image.fromarray(frame)
+                    image = Image.fromarray(frame)
 
-            image_tk = ImageTk.PhotoImage(image)
-            # # 画像をラベルに表示
-            self.camera_label.config(image=image_tk)
-            self.camera_label.image = image_tk
+                    image_tk = ImageTk.PhotoImage(image)
+                    # 画像をラベルに表示
+                    self.camera_label.config(image=image_tk)
+                    self.camera_label.image = image_tk
+                except Exception as e:
+                    print(f"Error processing frame: {e}")
+        except Exception as e:
+            print(f"Error in update_frame: {e}")
             
-        # 10msごとにフレームを更新
-        self.update_id = self.camera_label.after(200, self.update_frame)
+        # 50msごとにフレームを更新（レスポンス向上）
+        if self.update_id is not None:
+            self.update_id = self.camera_label.after(50, self.update_frame)
 
     def destroy(self):
-        if self.update_id:
-            self.camera_label.after_cancel(self.update_id)
+        if self.update_id is not None:
+            try:
+                self.camera_label.after_cancel(self.update_id)
+                self.update_id = None
+            except Exception:
+                pass
 
 
 class ColorSettingPage():
@@ -380,23 +412,36 @@ class ColorSettingPage():
         self.update_frame()
         
     def update_frame(self):
-        while not self.preview_frame.empty():
-            frame = self.preview_frame.get()
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            _width = int(self.root.winfo_width()/2)
-            height = int(_width * 9 / 16)
+        try:
+            latest_frame = None
+            # キューから最新フレームのみ取得（古いフレームは破棄）
+            while not self.preview_frame.empty():
+                try:
+                    latest_frame = self.preview_frame.get_nowait()
+                except Exception:
+                    break
             
-            frame = cv2.resize(frame,(_width, height))
+            if latest_frame is not None:
+                try:
+                    frame = cv2.cvtColor(latest_frame, cv2.COLOR_BGR2RGB)
+                    _width = int(self.root.winfo_width()/2)
+                    height = int(_width * 9 / 16)
+                    
+                    frame = cv2.resize(frame, (_width, height))
 
-            image = Image.fromarray(frame)
-                
-            image_tk = ImageTk.PhotoImage(image)
-            # # 画像をラベルに表示
-            self.camera_label.config(image=image_tk)
-            self.camera_label.image = image_tk
+                    image = Image.fromarray(frame)
+                        
+                    image_tk = ImageTk.PhotoImage(image)
+                    self.camera_label.config(image=image_tk)
+                    self.camera_label.image = image_tk
+                except Exception as e:
+                    print(f"Error processing frame: {e}")
+        except Exception as e:
+            print(f"Error in update_frame: {e}")
             
-        # 10msごとにフレームを更新
-        self.update_id = self.camera_label.after(200, self.update_frame)
+        # 50msごとにフレームを更新（レスポンス向上）
+        if self.update_id is not None:
+            self.update_id = self.camera_label.after(50, self.update_frame)
 
     def update_display(self, event):
         # 数値入力ボックスから数値を取得し、次のラベルに表示
@@ -453,8 +498,12 @@ class ColorSettingPage():
     #             messagebox.showerror("Error", f"Failed to load settings: {e}")
 
     def destroy(self):
-        if self.update_id:
-            self.camera_label.after_cancel(self.update_id)
+        if self.update_id is not None:
+            try:
+                self.camera_label.after_cancel(self.update_id)
+                self.update_id = None
+            except Exception:
+                pass
 
 class PointSettingPage():
     def __init__(self, left, right, preview_frame, root, points, set_points):
@@ -520,35 +569,49 @@ class PointSettingPage():
     
 
     def update_frame(self):
-        while not self.preview_frame.empty():
-            frame = self.preview_frame.get()
-            # OpenCVのBGRをRGBに変換
-            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            _width = int(self.root.winfo_width()/2)
-            height = int(_width * 9 / 16)
-            frame = cv2.resize(frame,(_width, height))
-
-            ## loadしたpointsがある場合
-            if not all([v==0 for v in self.points]):
-                cv2.circle(frame, (0, 0), 5, (255, 0, 0), -1)
-                cv2.circle(frame, (_width, 0), 5, (255, 0, 0), -1)
-                cv2.circle(frame, (_width, height), 5, (255, 0, 0), -1)
-                cv2.circle(frame, (0, height), 5, (255, 0, 0), -1)
-                self.coords_label.config(text="指定されています")
-                for i in range(4):
-                    self.coord_labels[i].config(text=f"{self._cood_text[i]}: ✅", font=self.font)
-            else:
-                for (x, y) in self.click_points:
-                    cv2.circle(frame, (int(x*_width), int(y*height)), 5, (255, 0, 0), -1)
-
-            image = Image.fromarray(frame)
-            image_tk = ImageTk.PhotoImage(image)
-            # 画像をラベルに表示
-            self.camera_label.config(image=image_tk)
-            self.camera_label.image = image_tk
+        try:
+            latest_frame = None
+            # キューから最新フレームのみ取得（古いフレームは破棄）
+            while not self.preview_frame.empty():
+                try:
+                    latest_frame = self.preview_frame.get_nowait()
+                except Exception:
+                    break
             
-        # 10msごとにフレームを更新
-        self.update_id = self.camera_label.after(200, self.update_frame)
+            if latest_frame is not None:
+                try:
+                    # OpenCVのBGRをRGBに変換
+                    frame = cv2.cvtColor(latest_frame, cv2.COLOR_BGR2RGB)
+                    _width = int(self.root.winfo_width()/2)
+                    height = int(_width * 9 / 16)
+                    frame = cv2.resize(frame, (_width, height))
+
+                    ## loadしたpointsがある場合
+                    if not all([v==0 for v in self.points]):
+                        cv2.circle(frame, (0, 0), 5, (255, 0, 0), -1)
+                        cv2.circle(frame, (_width, 0), 5, (255, 0, 0), -1)
+                        cv2.circle(frame, (_width, height), 5, (255, 0, 0), -1)
+                        cv2.circle(frame, (0, height), 5, (255, 0, 0), -1)
+                        self.coords_label.config(text="指定されています")
+                        for i in range(4):
+                            self.coord_labels[i].config(text=f"{self._cood_text[i]}: ✅", font=self.font)
+                    else:
+                        for (x, y) in self.click_points:
+                            cv2.circle(frame, (int(x*_width), int(y*height)), 5, (255, 0, 0), -1)
+
+                    image = Image.fromarray(frame)
+                    image_tk = ImageTk.PhotoImage(image)
+                    # 画像をラベルに表示
+                    self.camera_label.config(image=image_tk)
+                    self.camera_label.image = image_tk
+                except Exception as e:
+                    print(f"Error processing frame: {e}")
+        except Exception as e:
+            print(f"Error in update_frame: {e}")
+            
+        # 50msごとにフレームを更新（レスポンス向上）
+        if self.update_id is not None:
+            self.update_id = self.camera_label.after(50, self.update_frame)
 
     def clear_points(self):
         # クリックしたポイントをリセット
@@ -614,8 +677,12 @@ class PointSettingPage():
                 messagebox.showerror("Error", "設定の読み込みに失敗しました")  
 
     def destroy(self):
-        if self.update_id:
-            self.camera_label.after_cancel(self.update_id)
+        if self.update_id is not None:
+            try:
+                self.camera_label.after_cancel(self.update_id)
+                self.update_id = None
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
