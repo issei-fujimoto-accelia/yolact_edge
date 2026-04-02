@@ -1,4 +1,3 @@
-import pyrealsense2 as rs
 import numpy as np
 import cv2
 import os
@@ -28,6 +27,7 @@ class VideoSrc:
 
 class RealSense(VideoSrc):
     def __init__(self, width, height, fps=15):
+        import pyrealsense2 as rs
         self.type = "real_sense"
         # ストリームの設定
         self.pipeline = rs.pipeline()
